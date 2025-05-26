@@ -1,3 +1,0 @@
-const balance = await ethers.provider.getBalance('0x9bd2f2A3529dF61F66663534d2Ca82d00f0Dccc9');
-console.log(ethers.utils.formatEther(balance) + ' BNB');
-
