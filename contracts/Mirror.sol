@@ -79,7 +79,7 @@ contract MirrorToken is
         address from,
         address to,
         uint256 amount
-    ) internal override(ERC20Upgradeable, ERC20VotesUpgradeable, ERC20CappedUpgradeable) {
+    ) internal override(ERC20Upgradeable, ERC20VotesUpgradeable, ERC20CappedUpgradeable) whenNotPaused {
         super._update(from, to, amount);
     }
 
@@ -94,12 +94,6 @@ contract MirrorToken is
     /// @dev Requires PAUSER_ROLE
     function unpause() external onlyRole(PAUSER_ROLE) {
         _unpause();
-    }
-
-    // erc20votesupgradeable doesn't require manual snapshots calls for governance
-    // as checkpoints are created automatically when balances change or delegation occurs
-    function snapshot() external onlyRole(SNAPSHOT_ROLE) {
-        //_checkpoint(address(this), block.number);
     }
 
     /// @notice Mints new tokens to the specified address
