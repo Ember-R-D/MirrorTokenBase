@@ -19,6 +19,11 @@ import "@openzeppelin/contracts-upgradeable/access/AccessControlUpgradeable.sol"
 import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 
+/// @notice Interface for the timelock
+/// @dev Used to check if the caller is the timelock
+interface ITimelock {
+    function delay() external view returns (uint256);
+}
 /// @title MirrorToken
 /// @author Black Mirror Experience Team
 /// @notice Black Mirror Experience Official ERC20 Token
@@ -35,11 +40,14 @@ contract MirrorToken is
 {
     bytes32 public constant MINTER_ROLE = keccak256("MINTER_ROLE");
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
-    bytes32 public constant SNAPSHOT_ROLE = keccak256("SNAPSHOT_ROLE");
+
+    address public timelock;
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     /// @dev Disables the constructor to prevent direct deployment
-    constructor() { _disableInitializers(); }
+    constructor() { 
+        _disableInitializers(); 
+    }
 
     /// @notice Initializes the token contract
     /// @dev Sets up the token with the given parameters
@@ -66,7 +74,6 @@ contract MirrorToken is
         _grantRole(DEFAULT_ADMIN_ROLE, admin);
         _grantRole(MINTER_ROLE, admin);
         _grantRole(PAUSER_ROLE, admin);
-        _grantRole(SNAPSHOT_ROLE, admin);
     }
 
     // --- Pausable overrides ---
@@ -83,17 +90,32 @@ contract MirrorToken is
         super._update(from, to, amount);
     }
 
+    /// @notice Error thrown when minting amount is zero
+    error MintAmountZero();
+    /// @notice Error thrown when minting amount exceeds the cap
+    error CapExceeded();
+    /// @notice Error thrown when the caller is not the timelock
+    error OnlyTimelock();
+    /// @notice Error thrown when timelock is not a valid timelock contract
+    error InvalidTimelock();
+    /// @notice Error thrown when timelock is not set
+    error TimelockNotSet();
+    /// @notice Error thrown when timelock is set to zero address
+    error TimelockZeroAddress();
+
     // --- External administrative functions ---
     /// @notice Pauses token transfers
     /// @dev Requires PAUSER_ROLE
     function pause() external onlyRole(PAUSER_ROLE) {
         _pause();
+        emit ContractPaused(msg.sender);
     }
 
     /// @notice Unpauses token transfers
     /// @dev Requires PAUSER_ROLE
     function unpause() external onlyRole(PAUSER_ROLE) {
         _unpause();
+        emit ContractUnpaused(msg.sender);
     }
 
     /// @notice Mints new tokens to the specified address
@@ -101,12 +123,27 @@ contract MirrorToken is
     /// @param to Recipient address
     /// @param amount Amount to mint
     function mint(address to, uint256 amount) external onlyRole(MINTER_ROLE) {
-        require(to != address(0), "MirrorToken: mint to zero address");
-        require(amount > 0, "MirrorToken: mint amount must be non-zero");
-        require(totalSupply() + amount <= cap(), "MirrorToken: cap exceeded");
+        if (amount == 0) revert MintAmountZero();
+        if (totalSupply() + amount > cap()) revert CapExceeded();
         _mint(to, amount);
         emit Minted(to, amount);
         
+    }
+
+    /// @notice Sets the timelock address
+    /// @dev Requires DEFAULT_ADMIN_ROLE
+    /// @param _timelock The address of the timelock
+    function setTimelock(address _timelock) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        if (_timelock == address(0)) revert TimelockZeroAddress();
+        //timelock = _timelock;
+        // validate it's a proper timelock contract
+        try ITimelock(_timelock).delay() returns (uint256 delay) {
+            address oldTimelock = timelock;
+            timelock = _timelock;
+            emit TimelockUpdated(oldTimelock, _timelock);
+        } catch {
+            revert InvalidTimelock();
+        }
     }
 
     /// @notice Authorizes a contract upgrade
@@ -116,11 +153,30 @@ contract MirrorToken is
         internal
         override
         onlyRole(DEFAULT_ADMIN_ROLE)
-    {}
+    {
+        // if timelock is set, require that the call comes from timelock
+        if (timelock != address(0)) {
+            if (msg.sender != timelock) revert OnlyTimelock();
+        }
+    }
 
     /// @notice Emitted when tokens are minted
     /// @param to Recipient address
     /// @param amount Amount minted
     event Minted(address indexed to, uint256 amount);
+
+    /// @notice Emitted when the contract is paused
+    /// @param account The address that paused the contract
+    event ContractPaused(address indexed account);
+
+    /// @notice Emitted when the contract is unpaused
+    /// @param account The address that unpaused the contract
+    event ContractUnpaused(address indexed account);
+
+    /// @notice Emitted when the timelock is updated
+    /// @param oldTimelock The old timelock address
+    /// @param newTimelock The new timelock address
+    event TimelockUpdated(address indexed oldTimelock, address indexed newTimelock);
+
 }
 
