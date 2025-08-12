@@ -42,6 +42,8 @@ contract MirrorToken is
 {
     bytes32 public constant MINTER_ROLE = keccak256("MINTER_ROLE");
     bytes32 public constant PAUSER_ROLE = keccak256("PAUSER_ROLE");
+    uint256 public constant MIN_TIMELOCK_DELAY = 12 hours; // 12 hours for the timelock delay
+    uint256 public constant MAX_TIMELOCK_DELAY = 2 days; // 2 days for the timelock delay
 
     address public timelock;
 
@@ -53,29 +55,34 @@ contract MirrorToken is
 
     /// @notice Initializes the token contract
     /// @dev Sets up the token with the given parameters
-    /// @param name The name of the token
-    /// @param symbol The symbol of the token
-    /// @param cap The maximum supply of the token
-    /// @param admin The address of the admin who will be granted the DEFAULT_ADMIN_ROLE
+    /// @param _name The name of the token
+    /// @param _symbol The symbol of the token
+    /// @param _cap The maximum supply of the token
+    /// @param _admin The address of the admin who will be granted the DEFAULT_ADMIN_ROLE
     function initialize(
-        string calldata name,
-        string calldata symbol,
-        uint256 cap,
-        address admin
+        string calldata _name,
+        string calldata _symbol,
+        uint256 _cap,
+        address _admin
     ) public initializer {
-        __ERC20_init(name, symbol);
-        __ERC20Capped_init(cap);
+        if (bytes(_name).length == 0) revert EmptyName();
+        if (bytes(_symbol).length == 0) revert EmptySymbol();
+        if (_cap == 0) revert ZeroCap();
+        if (_admin == address(0)) revert ZeroAdmin();
+
+        __ERC20_init(_name, _symbol);
+        __ERC20Capped_init(_cap);
         __ERC20Burnable_init();
-        __EIP712_init(name, "1");
+        __EIP712_init(_name, "1");
         __ERC20Votes_init();
         __Pausable_init();
         __AccessControl_init();
         __UUPSUpgradeable_init();
 
         // grant roles to admin
-        _grantRole(DEFAULT_ADMIN_ROLE, admin);
-        _grantRole(MINTER_ROLE, admin);
-        _grantRole(PAUSER_ROLE, admin);
+        _grantRole(DEFAULT_ADMIN_ROLE, _admin);
+        _grantRole(MINTER_ROLE, _admin);
+        _grantRole(PAUSER_ROLE, _admin);
     }
 
     // --- Pausable overrides ---
@@ -104,6 +111,19 @@ contract MirrorToken is
     error TimelockNotSet();
     /// @notice Error thrown when timelock is set to zero address
     error TimelockZeroAddress();
+    /// @notice Error thrown when timelock delay is invalid
+    error InvalidDelay();
+
+    /// @notice Error thrown when name is empty
+    error EmptyName();
+    /// @notice Error thrown when symbol is empty
+    error EmptySymbol();
+
+    /// @notice Error thrown when cap is zero
+    error ZeroCap();
+    /// @notice Error thrown when admin is zero address
+    error ZeroAdmin();
+
 
     // --- External administrative functions ---
     /// @notice Pauses token transfers
@@ -137,9 +157,12 @@ contract MirrorToken is
     /// @param _timelock The address of the timelock
     function setTimelock(address _timelock) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (_timelock == address(0)) revert TimelockZeroAddress();
-        //timelock = _timelock;
-        // validate it's a proper timelock contract
+
+        // validate it's a proper timelock contract with reasonable delay
         try ITimelock(_timelock).delay() returns (uint256 delay) {
+            // validate delay is within the range
+            if (delay < MIN_TIMELOCK_DELAY || delay > MAX_TIMELOCK_DELAY) revert InvalidDelay();
+
             address oldTimelock = timelock;
             timelock = _timelock;
             emit TimelockUpdated(oldTimelock, _timelock);
