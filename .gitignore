@@ -1,7 +1,16 @@
-node_modules
+/node_modules
 .env
 test
 scripts
+*.swp
+.git*
+history
+
+package-lock.json
+tsconfig.json
+MirrorFlattened.sol
+/ignition
+
 
 # Hardhat files
 /cache

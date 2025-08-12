@@ -1,7 +1,9 @@
 /*  
-   _ )  |              |       \  | _)                           
-   _ \  |   _` |   _|  | /    |\/ |  |   _| _| _ \   _|          
-  ___/ _| \__,_| \__| _\_\   _|  _| _| _| _| \___/ _|            
+         _ )  |              |       \  | _)                           
+         _ \  |   _` |   _|  | /    |\/ |  |   _| _| _ \   _|          
+        ___/ _| \__,_| \__| _\_\   _|  _| _| _| _| \___/ _|
+
+
    _ \   _| _| _)      _)         |     __ __|      |               
   (   |  _| _|  |   _|  |   _` |  |        |   _ \  | /   -_)    \  
  \___/ _| _|   _| \__| _| \__,_| _|       _| \___/ _\_\ \___| _| _| 
@@ -152,12 +154,15 @@ contract MirrorToken is
     function _authorizeUpgrade(address newImplementation)
         internal
         override
-        onlyRole(DEFAULT_ADMIN_ROLE)
+        onlyRole(DEFAULT_ADMIN_ROLE) //keeping admin role as fallback for timelock
     {
-        // if timelock is set, require that the call comes from timelock
-        if (timelock != address(0)) {
-            if (msg.sender != timelock) revert OnlyTimelock();
-        }
+        // Validate the new implementation
+        require(newImplementation != address(0), "Invalid implementation");
+        require(newImplementation.code.length > 0, "Not a contract");
+    
+        // Always require timelock for upgrades
+        if (timelock == address(0)) revert TimelockNotSet();
+        if (msg.sender != timelock) revert OnlyTimelock();
     }
 
     /// @notice Emitted when tokens are minted
